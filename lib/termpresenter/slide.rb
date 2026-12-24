@@ -11,6 +11,8 @@ module Termpresenter
     Table = Struct.new(:step, :rows, :aligns)
     Figure = Struct.new(:step, :path, :alt)
     Rule = Struct.new(:step)
+    # Lists of blocks, side by side.
+    Columns = Struct.new(:step, :columns)
     # Lines kept exactly as typed.
     Verbatim = Struct.new(:step, :lines)
   end
@@ -23,7 +25,12 @@ module Termpresenter
       @blocks = blocks
       @notes = notes
       @title = title
-      @steps = blocks.map(&:step).max || 0
+      @steps = all_blocks.map(&:step).max || 0
+    end
+
+    # The blocks, with those inside columns in place of the columns.
+    def all_blocks
+      blocks.flat_map { |block| block.is_a?(Block::Columns) ? block.columns.flatten(1) : [block] }
     end
 
     def title
@@ -32,7 +39,7 @@ module Termpresenter
 
     # Everything on the slide, for searching.
     def text
-      @text ||= blocks.map { |block| block_text(block) }.join("\n")
+      @text ||= all_blocks.map { |block| block_text(block) }.join("\n")
     end
 
     # Headings and a few words: a title page, set in the middle.
@@ -46,14 +53,14 @@ module Termpresenter
 
     # The shell script on the slide, if there is one to run.
     def script
-      code = blocks.find { |b| b.is_a?(Block::Code) && %w[sh bash shell zsh].include?(b.language.to_s.downcase) }
+      code = all_blocks.find { |b| b.is_a?(Block::Code) && %w[sh bash shell zsh].include?(b.language.to_s.downcase) }
       code&.lines&.join("\n")
     end
 
     private
 
     def heading
-      block = blocks.find { |b| b.is_a?(Block::Heading) }
+      block = all_blocks.find { |b| b.is_a?(Block::Heading) }
       block && string(block.atoms)
     end
 

@@ -22,6 +22,7 @@ module Helpers
   # Fonts that every machine has: square letters, one em wide if CJK.
   class BoxFonts
     def available? = true
+    def mono = self
     def advance(char, bold: false) = Termpresenter::Text.char_width(char) * 0.5
 
     def each_bitmap(char, em_x, em_y, bold: false)

@@ -8,14 +8,16 @@ module Termpresenter
     THRESHOLD = 0.45 # coverage at which a pixel is on
     BOLD = %i[heading strong].freeze
 
-    def initialize(fonts, caps)
+    # With a grid, characters stand in columns as they do in a terminal.
+    def initialize(fonts, caps, grid: false)
       @fonts = fonts
+      @grid = grid
       @caps = caps
     end
 
     # Smallest em, in rows, at which text stays legible. Kanji need more pixels.
     def smallest(atoms)
-      pixels = atoms.all? { |atom| atom.char.ascii_only? } ? 8 : kanji_pixels
+      pixels = atoms.all? { |atom| atom.char.ascii_only? } ? (@grid ? 10 : 8) : kanji_pixels
       finest = @caps.mode == :auto ? @caps.mosaic(0) : Mosaic[@caps.mode]
       pixels.fdiv(finest.rows)
     end
@@ -63,8 +65,14 @@ module Termpresenter
     end
 
     def advance(atom)
+      return Text.char_width(atom.char) * grid_unit if @grid
+
       # Spaces indent; proportional ones are too thin to do that.
       atom.char == " " ? 0.4 : @fonts.advance(atom.char, bold: bold?(atom))
+    end
+
+    def grid_unit
+      @grid_unit ||= [@fonts.advance("0"), 0.5].max
     end
 
     # One bit per pixel, one style per cell.

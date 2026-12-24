@@ -9,13 +9,20 @@ read by TermPresenter itself.
 ## Start
 
 ```sh
-git clone https://github.com/ikegam/Termpresenter.git
-cd Termpresenter
-./bin/tmptr              # shows presen.md, the sample
-./bin/tmptr talk.md      # shows yours
+gem install termpresenter
+tmptr                    # shows the sample
+tmptr talk.md            # shows yours
 ```
 
-Press `?` for the keys and `q` to quit. `./bin/tmptr --help` lists the options.
+Or from the source:
+
+```sh
+git clone https://github.com/ikegam/Termpresenter.git
+cd Termpresenter
+./bin/tmptr
+```
+
+Press `?` for the keys and `q` to quit. `tmptr --help` lists the options.
 
 Large letters need a TrueType or OpenType font on the machine that runs `tmptr`;
 for Japanese, Noto Sans CJK or IPA Gothic will do. Choose another with `--font`.
@@ -48,6 +55,9 @@ time: 20
 ![shown where pictures cannot be](picture.png)
 ````
 
+To put things side by side, start each column with `<!-- column -->`. Below them,
+`<!-- /columns -->` returns to the full width.
+
 Lists, quotes, tables and code blocks work too. The front matter is optional and
 takes `title`, `time` (minutes), `theme`, `mode`, `images`, `font`, `light` and
 `incremental` (list items appear one by one).
@@ -74,6 +84,15 @@ Over SSH, `TERM` tells the two kinds apart. If the guess is wrong, use
   talk and shows the notes, the next slide and the time.
 - `c` runs a command in a window, `!` on the full terminal.
 - `x` runs the `sh` block on the slide, after asking.
+
+## Afterwards
+
+```sh
+tmptr --html talk.md > talk.html
+```
+
+The file holds everything, pictures included, but not your notes. Print it from
+the browser to get a PDF with one slide per page.
 
 ## Development
 

@@ -13,6 +13,9 @@ module Termpresenter
     TABLE_RULE = /\A\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*\z/
     PAUSE = /\A\s*(?:<!--\s*pause\s*-->|\. \. \.)\s*\z/
 
+    COLUMN = /\A\s*<!--\s*column\s*-->\s*\z/
+    COLUMNS_END = %r{\A\s*<!--\s*/columns?\s*-->\s*\z}
+
     attr_reader :meta, :slides
 
     def initialize(text, dir:, name: "markdown")
@@ -72,6 +75,7 @@ module Termpresenter
 
       def slide
         parse(@lines.shift) until @lines.empty?
+        close_columns
         Slide.new(@blocks, notes: @notes.join("\n\n"))
       end
 
@@ -82,6 +86,8 @@ module Termpresenter
         when PAUSE
           @step += 1
           @open = nil
+        when COLUMN then column
+        when COLUMNS_END then close_columns
         when /\A\s*\z/ then @open = nil
         when /\A\s*<!--/ then comment(line)
         when FENCE then fence(Regexp.last_match(1), Regexp.last_match(2))
@@ -98,6 +104,26 @@ module Termpresenter
       def add(block)
         @open = nil
         @blocks << block
+      end
+
+      # Everything up to the end of the columns goes into the newest one.
+      def column
+        @open = nil
+        unless @columns
+          @above = @blocks
+          @columns = []
+        end
+        @columns << (@blocks = [])
+      end
+
+      def close_columns
+        return unless @columns
+
+        @open = nil
+        columns = @columns.reject(&:empty?)
+        @blocks = @above
+        @blocks << Block::Columns.new(0, columns) unless columns.empty?
+        @columns = nil
       end
 
       def comment(line)

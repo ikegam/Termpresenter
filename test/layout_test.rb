@@ -50,6 +50,23 @@ class LayoutTest < Minitest::Test
     assert render("# 日本\n\n- 語", mode: :ascii).join.ascii_only?
   end
 
+  def test_code_and_tables_grow_too
+    ["```sh\nls\n```", "| a | b |\n|---|---|\n| 1 | 2 |"].each do |text|
+      assert_operator render(text).count { |line| line.match?(/[█⣿]/) }, :>, 2
+    end
+    assert render("```\n日本\n```\n\n| 表 | b |\n|--|--|\n| 1 | 2 |", mode: :ascii).join.ascii_only?
+  end
+
+  def test_columns_stand_side_by_side
+    text = "# T\n<!-- column -->\n- left\n<!-- column -->\n- right\n<!-- pause -->\n- late\n<!-- /columns -->\nbelow"
+    lines = render(text, fonts: NoFonts.new)
+    assert_equal 1, lines.count { |line| line.match?(/left.*right/) }
+    assert_match(/\A  below/, lines.last)
+    first = render(text, fonts: NoFonts.new, step: 0)
+    assert_equal lines.size, first.size
+    refute_includes first.join, "late"
+  end
+
   def test_missing_image_is_reported_on_the_slide
     assert_includes render("![図](nope.png)").join, "図: cannot read image"
   end

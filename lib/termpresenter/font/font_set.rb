@@ -7,8 +7,9 @@ module Termpresenter
     class FontSet
       MAX_CACHED = 4000
 
-      def initialize(name: nil)
+      def initialize(name: nil, mono: false)
         @name = name
+        @mono = mono
         @faces = {}
         @glyphs = {}
         @bitmaps = {}
@@ -16,6 +17,11 @@ module Termpresenter
 
       def available?
         !face(false).nil?
+      end
+
+      # The fonts for code and tables.
+      def mono
+        @mono ? self : @mono_set ||= FontSet.new(mono: true)
       end
 
       # Width in ems.
@@ -44,7 +50,7 @@ module Termpresenter
 
       def face(bold)
         @faces.fetch(bold) do
-          @faces[bold] = @name ? Finder.load(@name, bold: bold) : Finder.default(bold: bold)
+          @faces[bold] = @name ? Finder.load(@name, bold: bold) : Finder.default(bold: bold, mono: @mono)
         end
       end
 

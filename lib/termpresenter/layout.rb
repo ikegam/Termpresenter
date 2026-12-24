@@ -7,6 +7,7 @@ module Termpresenter
   # A line is an array of [string, style] segments.
   class Layout
     MARGIN = 2
+    COLUMN_GAP = 4
     SHRINK = 0.94
     # Text size in rows per em; nil means ordinary characters. A roomy size puts
     # blank lines between the items of a list.
@@ -20,6 +21,7 @@ module Termpresenter
       @caps = caps
       @fonts = fonts
       @big = BigText.new(fonts, caps)
+      @grid = BigText.new(fonts.mono, caps, grid: true)
       @pictures = {}
     end
 
@@ -34,26 +36,50 @@ module Termpresenter
       lines = Array.new(centered ? [(rows - total) / 2, 0].max : [rows - total, 1].min.clamp(0, 1)) { [] }
       # Under a heading, the rest sits a little above the middle of what is left.
       spare = centered || !slide.blocks.first.is_a?(Block::Heading) ? 0 : [(rows - total - 1) / 3, 0].max
-      boxes.each_with_index do |box, i|
-        (box.gap + (i == 1 ? spare : 0)).times { lines << [] } if i.positive?
-        lines.concat(box.block.step > step ? Array.new(box.rows) { [] } : drawn(box, width, centered))
-      end
-      lines
+      boxes.first.gap = 0
+      boxes[1].gap += spare if boxes.size > 1
+      lines.concat(stack(boxes, width, centered, step)).map { |line| indent(line, MARGIN) }
     end
 
     private
 
     # Without pictures, their comments have to do.
     def in_words(slide)
-      return slide if slide.blocks.none?(Block::Figure)
+      return slide if slide.all_blocks.none?(Block::Figure)
 
-      blocks = slide.blocks.map do |block|
-        next block unless block.is_a?(Block::Figure)
+      Slide.new(comments_for(slide.blocks))
+    end
 
-        comment = block.alt.empty? ? File.basename(block.path) : block.alt
-        Block::Paragraph.new(block.step, Text.atoms("[#{Text.clean(comment)}]", :em))
+    def comments_for(blocks)
+      blocks.map do |block|
+        case block
+        when Block::Columns then Block::Columns.new(block.step, block.columns.map { |column| comments_for(column) })
+        when Block::Figure
+          comment = block.alt.empty? ? File.basename(block.path) : block.alt
+          Block::Paragraph.new(block.step, Text.atoms("[#{Text.clean(comment)}]", :em))
+        else block
+        end
       end
-      Slide.new(blocks)
+    end
+
+    # The lines of boxes, one below the other.
+    def stack(boxes, width, centered, step)
+      boxes.each_with_index.flat_map do |box, i|
+        blank = Array.new(i.zero? ? 0 : box.gap) { [] }
+        next blank + side_by_side(box, step) if box.block.is_a?(Block::Columns)
+
+        blank + (box.block.step > step ? Array.new(box.rows) { [] } : drawn(box, width, centered))
+      end
+    end
+
+    def side_by_side(box, step)
+      width, columns = box.draw
+      columns = columns.map { |boxes| stack(boxes, width, false, step) }
+      Array.new(box.rows) do |y|
+        columns.each_with_index.reduce([]) do |line, (column, i)|
+          column[y].nil? || column[y].empty? ? line : beside(line, i * (width + COLUMN_GAP), column[y])
+        end
+      end
     end
 
     def arrange(slide, width, rows, centered)
@@ -72,29 +98,30 @@ module Termpresenter
     def drawn(box, width, centered)
       lines = box.draw.call.first(box.rows)
       lines += Array.new(box.rows - lines.size) { [] }
-      return lines.map { |line| indent(line, MARGIN) } unless centered || box.block.is_a?(Block::Figure)
+      return lines unless centered || box.block.is_a?(Block::Figure)
 
       widest = lines.map { |line| columns(line) }.max || 0
-      lines.map { |line| indent(line, MARGIN + [(width - widest) / 2, 0].max) }
+      lines.map { |line| indent(line, [(width - widest) / 2, 0].max) }
     end
 
     # Candidate sizes, best first.
     def sizes(slide, rows, centered)
-      atoms = slide.blocks.flat_map { |block| text_atoms(block) }
+      blocks = slide.all_blocks
+      grid, prose = blocks.partition { |block| block.is_a?(Block::Code) || block.is_a?(Block::Table) }
+                          .map { |list| list.flat_map { |block| text_atoms(block) } }
+      atoms = grid + prose
       plain = Size.new(nil, nil)
       return [plain] if atoms.empty? || !@fonts.available?
 
       top = centered ? rows / 2.0 : rows / 4.5
-      least = @big.smallest(atoms)
+      least = [@big.smallest(prose), @grid.smallest(grid)].max
       bodies = shrink(top, least).map { |em| Size.new([em * 1.3, rows / 2.0].min, em) }
       return bodies.empty? ? [Size.new(least, least)] : bodies unless @caps.printable?(atoms.map(&:char).join)
 
-      # Next to code, letters of the same size as the code look right.
-      bodies = [] if slide.blocks.any? { |block| block.is_a?(Block::Code) || block.is_a?(Block::Table) }
       plains = [Size.new(nil, nil, true), plain]
-      return bodies + plains unless slide.blocks.any?(Block::Heading)
+      return bodies + plains unless blocks.any?(Block::Heading)
 
-      headings = slide.blocks.grep(Block::Heading).flat_map(&:atoms)
+      headings = blocks.grep(Block::Heading).flat_map(&:atoms)
       titles = shrink([rows * 0.3, 12].min, @big.smallest(headings))
       bodies + [true, false].flat_map { |roomy| titles.map { |em| Size.new(em, nil, roomy) } } + plains
     end
@@ -112,21 +139,37 @@ module Termpresenter
     def text_atoms(block)
       case block
       when Block::Verbatim then block.lines.flatten(1)
-      when Block::Code, Block::Table, Block::Figure, Block::Rule then []
+      when Block::Code then block.lines.flat_map { |line| Text.atoms(line) }
+      when Block::Table then block.rows.flatten(2)
+      when Block::Figure, Block::Rule then []
       else block.atoms
       end
     end
 
     def measure(slide, size, width, rows, centered)
-      top_level = slide.blocks.grep(Block::Heading).map(&:level).min
+      top_level = slide.all_blocks.grep(Block::Heading).map(&:level).min
+      pile(slide.blocks, size, width, rows, centered, top_level)
+    end
+
+    def pile(blocks, size, width, rows, centered, top_level)
       previous = nil
-      boxes = slide.blocks.map do |block|
+      boxes = blocks.map do |block|
         box = box(block, size, width, centered, top_level)
         box.gap = gap(previous, block, size)
         previous = block
         box
       end
+      boxes.each { |box| place_columns(box, size, width, rows - height(boxes), top_level) if box.block.is_a?(Block::Columns) }
       place_figures(boxes, width, rows)
+    end
+
+    def place_columns(box, size, width, rows, top_level)
+      count = box.block.columns.size
+      each = [(width - (COLUMN_GAP * (count - 1))) / count, 1].max
+      columns = box.block.columns.map { |blocks| pile(blocks, size, each, [rows, 1].max, false, top_level) }
+      box.rows = columns.map { |boxes| height(boxes) }.max
+      box.cut = columns.flatten(1).any?(&:cut)
+      box.draw = [each, columns]
     end
 
     def gap(previous, block, size)
@@ -143,10 +186,10 @@ module Termpresenter
       when Block::Item then item(block, size.body, width)
       when Block::Quote then quote(block, size.body, width)
       when Block::Verbatim then verbatim(block, size.body, width)
-      when Block::Code then code(block, width)
-      when Block::Table then table(block, width)
+      when Block::Code then size.body ? big_code(block, size.body, width) : code(block, width)
+      when Block::Table then table(block, size.body, width)
       when Block::Rule then Box.new(block, 1, 0, false, -> { [[[line_char * width, :border]]] })
-      when Block::Figure then Box.new(block, 0, 0, false, nil)
+      when Block::Figure, Block::Columns then Box.new(block, 0, 0, false, nil)
       end
     end
 
@@ -231,6 +274,22 @@ module Termpresenter
       end
     end
 
+    def big_code(block, em, width)
+      grid(block, block.lines.map { |line| Highlighter.atoms(line, block.language) }, em, width)
+    end
+
+    # Lines that must not be broken, in fixed columns. If nothing smaller will
+    # do, what is too long goes off the edge.
+    def grid(block, lines, em, width)
+      kept = lines.map do |line|
+        used = 1
+        line.take_while { |atom| (used += @grid.width(atom, em)) <= width }
+      end
+      cut = kept != lines
+      lines = kept
+      Box.new(block, @grid.rows(lines.size, em), 0, cut, -> { @grid.render(lines, em) })
+    end
+
     def code(block, width)
       room = [width - 4, 1].max
       Box.new(block, block.lines.size + 2, 0, false, lambda {
@@ -248,18 +307,24 @@ module Termpresenter
       })
     end
 
-    def table(block, width)
-      Box.new(block, block.rows.size + 1, 0, false, lambda {
-        widths = block.rows.transpose.map { |cells| cells.map { |cell| columns(Text.segments(cell)) }.max }
-        room = width - (3 * (widths.size - 1))
-        widths[widths.index(widths.max)] -= 1 while widths.sum > room && widths.max > 1
-        rows = block.rows.each_with_index.map do |row, i|
-          cells = row.each_with_index.map { |cell, n| cell(cell, widths[n], block.aligns[n], i.zero?) }
-          cells.flat_map { |cell| [[" #{frame[3]} ", :border], *cell] }.drop(1)
-        end
-        cross = @caps.utf8? ? "─┼─" : "-+-"
-        rows.insert(1, [[widths.map { |w| line_char * w }.join(cross), :border]])
-      })
+    def table(block, em, width)
+      widths = block.rows.transpose.map { |cells| cells.map { |cell| cell.sum { |atom| Text.char_width(atom.char) } }.max }
+      return grid(block, table_lines(block, widths), em, width) if em
+
+      room = width - (3 * (widths.size - 1))
+      widths[widths.index(widths.max)] -= 1 while widths.sum > room && widths.max > 1
+      Box.new(block, block.rows.size + 1, 0, false, -> { table_lines(block, widths).map { |line| Text.segments(line) } })
+    end
+
+    # Lines of atoms, with a rule under the header.
+    def table_lines(block, widths)
+      bar = Text.atoms(" #{frame[3]} ", :border)
+      rows = block.rows.each_with_index.map do |row, i|
+        cells = row.each_with_index.map { |cell, n| cell(cell, widths[n], block.aligns[n], i.zero?) }
+        cells.flat_map { |cell| bar + cell }.drop(bar.size)
+      end
+      cross = @caps.utf8? ? "─┼─" : "-+-"
+      rows.insert(1, Text.atoms(widths.map { |w| line_char * w }.join(cross), :border))
     end
 
     def cell(atoms, width, align, header)
@@ -268,7 +333,7 @@ module Termpresenter
       atoms = atoms.take_while { |atom| (used += Text.char_width(atom.char)) <= width }
       free = width - atoms.sum { |atom| Text.char_width(atom.char) }
       left = { left: 0, right: free, center: free / 2 }[align]
-      [[" " * left, :text], *Text.segments(atoms), [" " * (free - left), :text]]
+      Text.atoms(" " * left) + atoms + Text.atoms(" " * (free - left))
     end
 
     # Pictures share the rows that the text leaves over.

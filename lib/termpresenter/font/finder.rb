@@ -28,8 +28,8 @@ module Termpresenter
         found or raise Error, "font not found: #{name}"
       end
 
-      def default(bold: false)
-        match("sans-serif:lang=ja#{":bold" if bold}") || scan(bold)
+      def default(bold: false, mono: false)
+        match("#{mono ? "monospace" : "sans-serif"}:lang=ja#{":bold" if bold}") || scan(bold)
       end
 
       # Some font that has the character, for text the main font cannot draw.

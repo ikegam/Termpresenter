@@ -9,6 +9,7 @@ Gem::Specification.new do |spec|
   spec.description = "Shows Markdown slides in a terminal, in letters large enough for the back row. Plain Ruby, no dependencies."
   spec.authors = ["ikegam"]
   spec.homepage = "https://github.com/ikegam/Termpresenter"
+  spec.metadata = { "source_code_uri" => spec.homepage, "rubygems_mfa_required" => "true" }
   spec.files = Dir["lib/**/*.rb", "bin/*", "images/*", "presen.md", "README.md"]
   spec.bindir = "bin"
   spec.executables = ["tmptr"]

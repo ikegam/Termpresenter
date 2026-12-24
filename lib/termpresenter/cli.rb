@@ -8,7 +8,7 @@ module Termpresenter
     Options = Struct.new(:caps, :theme, :fonts, :duration, :start, :watch)
 
     # What is presented when nothing is named.
-    DEFAULTS = %w[presen.md presen].freeze
+    DEFAULTS = ["presen.md", "presen", File.expand_path("../../presen.md", __dir__)].freeze
 
     def self.start(argv)
       RubyVM::YJIT.enable if defined?(RubyVM::YJIT.enable)
@@ -32,7 +32,7 @@ module Termpresenter
       paths = parser.parse(argv)
       raise Error, "one presentation at a time, please" if paths.size > 1
 
-      @path = paths.first || @directory || DEFAULTS.find { |path| File.exist?(path) } || DEFAULTS.first
+      @path = paths.first || @directory || DEFAULTS.find { |path| File.exist?(path) }
     end
 
     # Returns the exit status.
@@ -56,7 +56,7 @@ module Termpresenter
           Usage: tmptr [options] [FILE.md | DIRECTORY]
 
           Presents a Markdown file, or a directory of .md, .txt and image files
-          (default: presen.md, or else presen/). Press ? during the presentation for the keys.
+          (default: presen.md or presen/ here, or else the sample). Press ? during the presentation for the keys.
 
         TEXT
         o.on("-d", "--directory DIR", "same as giving DIR as the argument") { |v| @directory = v }
@@ -74,6 +74,7 @@ module Termpresenter
         o.separator ""
         o.on("-p", "--print", "write the slides to standard output") { @action = :print }
         o.on("--size COLSxROWS", /\A(\d+)x(\d+)\z/, "slide size for --print") { |_, c, r| @size = [c.to_i, r.to_i] }
+        o.on("--html", "write one HTML file, for handing out or printing, to standard output") { @action = :html }
         o.on("-l", "--list", "list the slides") { @action = :list }
         o.on("-v", "--version", "show the version") { @action = :version }
         o.on("-h", "--help", "show this help") { @action = :help }
@@ -122,6 +123,10 @@ module Termpresenter
 
     def notes(deck, options)
       Term::Terminal.open { |terminal| NotesApp.new(@path, deck, terminal, options).run }
+    end
+
+    def html(deck, _options)
+      puts Html.new(deck).to_s
     end
 
     def list(deck, _options)

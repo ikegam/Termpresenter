@@ -3,8 +3,8 @@
 module Termpresenter
   # Character widths, clean-up of untrusted text, and line breaking.
   module Text
-    # A grapheme cluster and the style it is drawn in.
-    Atom = Struct.new(:char, :style)
+    # A grapheme cluster, the style it is drawn in, and where it links to.
+    Atom = Struct.new(:char, :style, :url)
 
     WIDE = [
       0x1100..0x115F, 0x231A..0x231B, 0x2329..0x232A, 0x23E9..0x23EC, 0x23F0..0x23F0,

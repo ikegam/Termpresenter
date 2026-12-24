@@ -30,7 +30,7 @@ class DeckTest < Minitest::Test
   def test_sample_presentation
     deck = Deck.new("#{ROOT}/presen.md")
     assert_operator deck.size, :>, 5
-    figures = deck.slides.flat_map(&:blocks).grep(Block::Figure)
+    figures = deck.slides.flat_map(&:all_blocks).grep(Block::Figure)
     refute_empty figures
     figures.each { |figure| assert Image.load(figure.path) }
   end
