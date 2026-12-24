@@ -1,4 +1,0 @@
-Pango/Ruby
--CairoからPNG
--PNGからPNM
--PNMからASCII

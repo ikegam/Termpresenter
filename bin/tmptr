@@ -1,49 +1,7 @@
 #!/usr/bin/env ruby
+# frozen_string_literal: true
 
-ENV['LANG'] = "C"
-$LOAD_PATH << File.expand_path("../lib", __dir__)
+$LOAD_PATH.unshift File.expand_path("../lib", __dir__)
+require "termpresenter"
 
-require 'termpresenter_file_loader'
-require 'termpresenter'
-
-require 'optparse'
-
-dir="./presen"
-ARGV.options {|opt|
-  opt.on('-d Presentation Directory'){|v| dir=v }
-  opt.on('-v'){|v| puts "TermPresenter v1.0"; exit 0}
-  opt.parse!
-}
-
-runtime = Time.now
-
-content = Tmptr_content.new_bydir(dir)
-tmptr = Tmptr.new(content)
-
-tmptr.lines = 4
-tmptr.infobar_proc = Proc.new{|tmptr, content|
-  tmptr.infobar("#{tmptr.current_index + 1}/#{content.pages} #{(Time.now - runtime).to_i}Sec")
-}
-
-tmptr.start{|term, key|
-  case key
-  when 99  # c
-    tmptr.execute_command
-  when 110 # n
-    tmptr.next
-  when 112 # p
-    tmptr.prev
-  when 114 # r
-    tmptr.reflesh
-  when 108 # l
-    tmptr.reload(Tmptr_content.new_bydir(dir))
-  when 115 # s
-    tmptr.toggle_strong
-    tmptr.reflesh
-  when 113 # q
-    exit 0
-  else
-    p key if $DEBUG
-  end
-}
-
+exit Termpresenter::CLI.start(ARGV)

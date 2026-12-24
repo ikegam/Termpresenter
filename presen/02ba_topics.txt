@@ -1,3 +1,0 @@
-依存
--Ruby/Pango
--netpbm

@@ -1,15 +1,16 @@
-Gem::Specification.new do |spec|
-  spec.name          = "termpresenter"
-  spec.version       = "0.1.0"
-  spec.summary       = "Terminal presentation tool"
-  spec.description   = "TermPresenter converts slides to ASCII art for terminal presentations."
-  spec.authors       = ["ikegam"]
-  spec.email         = ["example@example.com"]
-  spec.files         = Dir["lib/**/*", "bin/*", "presen/**/*", "README.md"]
-  spec.executables   = ["tmptr"]
-  spec.bindir        = "bin"
-  spec.required_ruby_version = ">= 2.5"
-  spec.add_runtime_dependency "pango"
-  spec.add_runtime_dependency "mime-types"
-end
+# frozen_string_literal: true
 
+require_relative "lib/termpresenter/version"
+
+Gem::Specification.new do |spec|
+  spec.name = "termpresenter"
+  spec.version = Termpresenter::VERSION
+  spec.summary = "Presentations inside a terminal"
+  spec.description = "Shows Markdown slides in a terminal, in letters large enough for the back row. Plain Ruby, no dependencies."
+  spec.authors = ["ikegam"]
+  spec.homepage = "https://github.com/ikegam/Termpresenter"
+  spec.files = Dir["lib/**/*.rb", "bin/*", "images/*", "presen.md", "README.md"]
+  spec.bindir = "bin"
+  spec.executables = ["tmptr"]
+  spec.required_ruby_version = ">= 3.2"
+end
