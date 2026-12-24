@@ -100,3 +100,7 @@ the browser to get a PDF with one slide per page.
 bundle install
 bundle exec rake
 ```
+
+## License
+
+MIT. See [LICENSE.txt](LICENSE.txt).
